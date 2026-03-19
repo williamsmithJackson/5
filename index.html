@@ -33,9 +33,9 @@ body { background:#2c3e50; color:white; text-align:center; font-family:sans-seri
 
 // ====== ここが最重要：建物定義 ======
 const BUILDINGS = {
-    res: {name:"住宅", cost:50, income:1, pop:1},
-    com: {name:"商業", cost:60, income:2},
-    ind: {name:"工業", cost:70, income:3},
+    res: {name:"住宅", cost:50, income:1, pop:1, grow:true},
+com: {name:"商業", cost:60, income:2, grow:true},
+ind: {name:"工業", cost:70, income:3, grow:true},
     pub: {name:"公共", cost:100, income:-2, popBoost:0.1},
     road:{name:"道路", cost:10, infra:true},
     power:{name:"発電", cost:200, infra:true, powerSource:true}
@@ -67,9 +67,14 @@ for(let i=0;i<size*size;i++){
     div.onclick=()=>build(i,div);
     grid.appendChild(div);
 
-    cells.push({type:"empty",powered:false,connected:false});
+    cells.push({
+    type:"empty",
+    powered:false,
+    connected:false,
+    level:1,
+    xp:0
+});
 }
-
 // ===== 建設 =====
 function build(i,el){
     if(cells[i].type!=="empty")return;
@@ -142,6 +147,18 @@ function power(){
 }
 
 // ===== 計算 =====
+function levelUp(cell){
+    const need = cell.level * 10; // ←ついでに調整
+    if(cell.level >= 5) return;
+
+    if(cell.xp >= need){
+        cell.xp = 0;
+        cell.level++;
+
+        alert("レベルアップ！");
+    }
+}
+    
 function calc(){
     connectivity();
     power();
@@ -160,14 +177,26 @@ function calc(){
 
         let active = b.infra || (c.connected && c.powered);
 
+        // 成長
+        if(b.grow && active){
+            c.xp += 1;
+            levelUp(c);
+        }
+
+        // 無効化
         if(!active){
             el.classList.add("off");
             return;
         }
 
-        if(b.income) income+=b.income;
-        if(b.pop) population+=b.pop;
-        if(b.popBoost) pubBoost+=b.popBoost;
+        // 効果
+        if(b.income) income += b.income * c.level;
+        if(b.pop) population += b.pop * c.level;
+        if(b.popBoost) pubBoost += b.popBoost;
+
+        // 👇 見た目（ここに入れるのが正解）
+        el.style.border = c.level > 1 ? "2px solid white" : "";
+        el.textContent = c.level;
     });
 
     population *= (1 + pubBoost);
@@ -184,12 +213,41 @@ function update(){
     document.getElementById("income").textContent=Math.floor(income);
 }
 
+// ===== ループ =====function save(){
+    localStorage.setItem("simSave", JSON.stringify({
+        money,
+        population,
+        cells
+    }));
+}
+
+// ===== 読み込み =====
+function load(){
+    let data = JSON.parse(localStorage.getItem("simSave"));
+    if(!data) return;
+
+    money = data.money;
+    population = data.population;
+    cells = data.cells;
+
+    // 見た目再描画
+    cells.forEach((c,i)=>{
+        if(c.type !== "empty"){
+            grid.children[i].classList.add(c.type);
+        }
+    });
+}
+
 // ===== ループ =====
 setInterval(()=>{
     let {income}=calc();
     money+=income;
     update();
+    save();
 },1000);
+
+// 起動時読み込み
+load();
 
 </script>
 
