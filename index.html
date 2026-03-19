@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>拡張型ミニシム</title>
+<style>
+body { background:#2c3e50; color:white; text-align:center; font-family:sans-serif;}
+#grid { display:grid; grid-template-columns:repeat(10,40px); gap:2px; justify-content:center;}
+.cell { width:40px; height:40px; background:#34495e; }
+
+/* 自動適用カラー */
+.res{background:#2ecc71;}
+.com{background:#3498db;}
+.ind{background:#e67e22;}
+.pub{background:#9b59b6;}
+.road{background:#bdc3c7;}
+.power{background:#f1c40f; color:black;}
+.off{opacity:0.3;}
+</style>
+</head>
+
+<body>
+
+<h2>拡張型シム</h2>
+<div id="buttons"></div>
+<div id="grid"></div>
+
+<p>資金:<span id="money">1000</span></p>
+<p>人口:<span id="pop">0</span></p>
+<p>収支:<span id="income">0</span></p>
+
+<script>
+
+// ====== ここが最重要：建物定義 ======
+const BUILDINGS = {
+    res: {name:"住宅", cost:50, income:1, pop:1},
+    com: {name:"商業", cost:60, income:2},
+    ind: {name:"工業", cost:70, income:3},
+    pub: {name:"公共", cost:100, income:-2, popBoost:0.1},
+    road:{name:"道路", cost:10, infra:true},
+    power:{name:"発電", cost:200, infra:true, powerSource:true}
+};
+// 👉 ここに追加するだけで拡張できる
+
+// ===== 状態 =====
+let mode="res";
+let money=1000;
+let population=0;
+const size=10;
+
+const grid=document.getElementById("grid");
+let cells=[];
+
+// ===== UI自動生成 =====
+const btnDiv=document.getElementById("buttons");
+Object.keys(BUILDINGS).forEach(key=>{
+    let btn=document.createElement("button");
+    btn.textContent=BUILDINGS[key].name;
+    btn.onclick=()=>mode=key;
+    btnDiv.appendChild(btn);
+});
+
+// ===== 初期化 =====
+for(let i=0;i<size*size;i++){
+    let div=document.createElement("div");
+    div.className="cell";
+    div.onclick=()=>build(i,div);
+    grid.appendChild(div);
+
+    cells.push({type:"empty",powered:false,connected:false});
+}
+
+// ===== 建設 =====
+function build(i,el){
+    if(cells[i].type!=="empty")return;
+
+    let b=BUILDINGS[mode];
+    if(money<b.cost)return;
+
+    money-=b.cost;
+    cells[i].type=mode;
+    el.classList.add(mode);
+    update();
+}
+
+// ===== 隣接 =====
+function neighbors(i){
+    let x=i%size,y=Math.floor(i/size),n=[];
+    if(x>0)n.push(i-1);
+    if(x<size-1)n.push(i+1);
+    if(y>0)n.push(i-size);
+    if(y<size-1)n.push(i+size);
+    return n;
+}
+
+// ===== 道路接続 =====
+function connectivity(){
+    cells.forEach(c=>c.connected=false);
+    let q=[];
+
+    cells.forEach((c,i)=>{
+        if(c.type==="road"){c.connected=true;q.push(i);}
+    });
+
+    while(q.length){
+        let i=q.shift();
+        neighbors(i).forEach(n=>{
+            if(!cells[n].connected && cells[n].type!=="empty"){
+                cells[n].connected=true;
+                q.push(n);
+            }
+        });
+    }
+}
+
+// ===== 電力 =====
+function power(){
+    cells.forEach(c=>c.powered=false);
+    let q=[];
+
+    cells.forEach((c,i)=>{
+        if(BUILDINGS[c.type]?.powerSource){
+            c.powered=true;
+            q.push(i);
+        }
+    });
+
+    while(q.length){
+        let i=q.shift();
+        neighbors(i).forEach(n=>{
+            if(!cells[n].powered){
+                let type=cells[n].type;
+                if(type==="road" || BUILDINGS[type]?.powerSource){
+                    cells[n].powered=true;
+                    q.push(n);
+                }else if(type!=="empty"){
+                    cells[n].powered=true;
+                }
+            }
+        });
+    }
+}
+
+// ===== 計算 =====
+function calc(){
+    connectivity();
+    power();
+
+    let income=0;
+    population=0;
+    let pubBoost=0;
+
+    cells.forEach((c,i)=>{
+        let b=BUILDINGS[c.type];
+        let el=grid.children[i];
+
+        el.classList.remove("off");
+
+        if(!b) return;
+
+        let active = b.infra || (c.connected && c.powered);
+
+        if(!active){
+            el.classList.add("off");
+            return;
+        }
+
+        if(b.income) income+=b.income;
+        if(b.pop) population+=b.pop;
+        if(b.popBoost) pubBoost+=b.popBoost;
+    });
+
+    population *= (1 + pubBoost);
+
+    return {income};
+}
+
+// ===== 更新 =====
+function update(){
+    let {income}=calc();
+
+    document.getElementById("money").textContent=Math.floor(money);
+    document.getElementById("pop").textContent=Math.floor(population);
+    document.getElementById("income").textContent=Math.floor(income);
+}
+
+// ===== ループ =====
+setInterval(()=>{
+    let {income}=calc();
+    money+=income;
+    update();
+},1000);
+
+</script>
+
+</body>
+</html>
